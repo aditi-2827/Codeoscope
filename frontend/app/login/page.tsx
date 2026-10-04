@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/AuthContext";
 import { normalizeEmail, isValidEmailFormat } from "@/lib/authValidation";
+import type { AuthErrors } from "@/lib/authValidation";
 import styles from "./login.module.css";
 
 export default function LoginPage() {
@@ -13,6 +14,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<AuthErrors>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [notConfirmed, setNotConfirmed] = useState(false);
@@ -50,13 +52,27 @@ export default function LoginPage() {
     setError("");
     setNotConfirmed(false);
 
-    if (!email.trim()) { setError("Please enter your email address."); return; }
-    if (password.length < 6) { setError("Password must be at least 6 characters."); return; }
+    const fe: AuthErrors = {};
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail) {
+      fe.email = "Please enter your email address.";
+    } else if (!isValidEmailFormat(normalizedEmail)) {
+      fe.email = "Enter a valid email address (must contain @ and a domain, e.g. name@domain.com).";
+    }
+    if (!password) {
+      fe.password = "Please enter your password.";
+    } else if (password.length < 8) {
+      fe.password = "Password must be at least 8 characters.";
+    } else if (password.length > 72) {
+      fe.password = "Password cannot exceed 72 characters.";
+    }
+    setFieldErrors(fe);
+    if (Object.keys(fe).length > 0) return;
 
     setLoading(true);
     try {
       const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: normalizedEmail,
         password,
       });
 
@@ -152,28 +168,36 @@ export default function LoginPage() {
               <label htmlFor="email" className={styles.fieldLabel}>Email</label>
               <input
                 id="email"
-                className={styles.fieldInput}
+                className={`${styles.fieldInput} ${fieldErrors.email ? styles.fieldInputError : ""}`}
                 type="email"
                 placeholder="eg. john@example.com"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) { const fe = { ...fieldErrors }; delete fe.email; setFieldErrors(fe); }
+                }}
                 disabled={loading}
               />
+              {fieldErrors.email && <span className={styles.fieldError}>{fieldErrors.email}</span>}
             </div>
 
             <div className={styles.fieldGroup}>
               <label htmlFor="password" className={styles.fieldLabel}>Password</label>
               <input
                 id="password"
-                className={styles.fieldInput}
+                className={`${styles.fieldInput} ${fieldErrors.password ? styles.fieldInputError : ""}`}
                 type="password"
                 placeholder="Enter your password"
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) { const fe = { ...fieldErrors }; delete fe.password; setFieldErrors(fe); }
+                }}
                 disabled={loading}
               />
+              {fieldErrors.password && <span className={styles.fieldError}>{fieldErrors.password}</span>}
             </div>
 
             <button type="submit" className={styles.submitBtn} disabled={loading}>

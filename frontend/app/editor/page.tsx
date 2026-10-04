@@ -193,6 +193,7 @@ export default function EditorPage() {
     if (typeof window === "undefined") return "dark";
     return (localStorage.getItem("codeoscope_theme") as "dark" | "light") || "dark";
   });
+  const [mounted, setMounted] = useState(false);
 
   // Share feedback
   const [copied, setCopied] = useState(false);
@@ -252,6 +253,7 @@ export default function EditorPage() {
 
   // Apply + persist theme
   useEffect(() => {
+    setMounted(true);
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("codeoscope_theme", theme);
   }, [theme]);
@@ -565,7 +567,9 @@ export default function EditorPage() {
           {/* Theme toggle */}
           <button className={styles.headerIconBtn} title="Toggle theme"
             onClick={() => setTheme(t => (t === "dark" ? "light" : "dark"))}>
-            {theme === "dark" ? (
+            {!mounted ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" />
+            ) : theme === "dark" ? (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="5" />
                 <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
