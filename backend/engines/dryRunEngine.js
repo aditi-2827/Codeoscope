@@ -42,7 +42,7 @@ function serializeVal(val, depth) {
   if (val === null || val === undefined) return 'None';
   if (typeof val === 'boolean')          return val ? 'True' : 'False';
   if (typeof val === 'number')           return String(val);
-  if (typeof val === 'string')           return '"' + val + '"';
+  if (typeof val === 'string')           return JSON.stringify(val);
   if (depth > 1)                         return '…';
 
   if (Array.isArray(val)) {
