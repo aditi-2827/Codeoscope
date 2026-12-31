@@ -13,7 +13,7 @@
  *   7. Highlight variable changes per step
  *   8. Auto-generate explanation with → arrows
  *
- * Zero AI — uses traceEngine (real execution via JDoodle) for accuracy.
+ * Zero AI — uses traceEngine (real execution via Judge0) for accuracy.
  * Works with complex algorithms: backtracking, DP, recursion, sorting, BFS/DFS.
  *
  * Output format per step:
@@ -128,7 +128,7 @@ function generateExplanation(step, prevStep, callStackSnapshot, codeLine) {
 // ── Main entry ────────────────────────────────────────────────────────────────
 
 async function buildDryRunData(code, language, stdin) {
-  // Step 1: Execute code with full tracing (via JDoodle)
+  // Step 1: Execute code with full tracing (via Judge0)
   var traceResult = await traceCode(code, language, stdin || '');
   var rawSteps    = traceResult.steps;
 

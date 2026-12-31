@@ -1,6 +1,6 @@
 // backend/routes/dryrun.js
 // Dry-run analysis using local code-tracing engine (no AI, no external LLM).
-// Instruments code → executes via JDoodle → builds:
+// Instruments code → executes via Judge0 → builds:
 //   1. Step-by-step dry-run table (with call stack, variables, output, explanation)
 //   2. Mermaid.js control-flow diagram from the actual execution trace
 //
@@ -24,6 +24,10 @@ router.post('/', sourceRequest, async (req, res) => {
     return res.json(result);
   } catch (err) {
     console.error('[dryrun] Error:', err.message);
+
+    if (err.code === 'ECONNREFUSED') {
+      return res.status(503).json({ error: 'Judge0 is unavailable. Please try again later.' });
+    }
 
     if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
       return res.status(504).json({ error: 'Execution timed out (30s). Try simpler code.' });

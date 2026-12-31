@@ -833,22 +833,14 @@ async function traceCode(code, language, stdin) {
   }
 
   // Step 2: Send to Judge0 (self-hosted, unlimited — no token limits)
-  let response;
-  try {
-    response = await axios.post(JUDGE0_URL, {
-      source_code: instrumentedCode,
-      language_id: LANG_MAP[language],
-      stdin: stdin || '',
-    }, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 30000,
-    });
-  } catch (connErr) {
-    if (connErr.code === 'ECONNREFUSED') {
-      throw new Error('Judge0 is not running. Open a terminal in the judge0 folder and run: docker-compose up -d');
-    }
-    throw connErr;
-  }
+  const response = await axios.post(JUDGE0_URL, {
+    source_code: instrumentedCode,
+    language_id: LANG_MAP[language],
+    stdin: stdin || '',
+  }, {
+    headers: { 'Content-Type': 'application/json' },
+    timeout: 30000,
+  });
 
   // Judge0 returns stdout, stderr, and compile_output separately
   const stdout = response.data.stdout || '';
