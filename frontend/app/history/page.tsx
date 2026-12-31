@@ -259,7 +259,8 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
               <input
                 type="text"
                 className={styles.searchInput}
-                placeholder="Search by title or language..."
+                aria-label="Search saved snippets"
+                placeholder="Search title, language or code"
                 value={searchTerm}
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
@@ -281,6 +282,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
               </svg>
               <select
+                aria-label="Filter by language"
                 className={styles.filterSelect}
                 value={langFilter}
                 onChange={(e) => {
@@ -572,8 +574,9 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
               <div className={styles.paginationButtons}>
                 <button
                   className={styles.pageArrow}
+                  aria-label="Previous page"
                   disabled={validPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setCurrentPage(validPage - 1)}
                 >
                   <svg
                     width="12"
@@ -590,6 +593,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
                   <button
                     key={pageNum}
+                    aria-current={pageNum === validPage ? "page" : undefined}
                     className={`${styles.pageNumber} ${
                       pageNum === validPage ? styles.pageActive : ""
                     }`}
@@ -601,8 +605,9 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
 
                 <button
                   className={styles.pageArrow}
+                  aria-label="Next page"
                   disabled={validPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => setCurrentPage(validPage + 1)}
                 >
                   <svg
                     width="12"
@@ -620,6 +625,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
               <div className={styles.pageSizeSelectGroup}>
                 <span>Show</span>
                 <select
+                  aria-label="Snippets per page"
                   className={styles.pageSizeSelect}
                   value={pageSize}
                   onChange={(e) => {
@@ -722,6 +728,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
                   </span>
                 </div>
                 <button
+                  aria-label="Close snippet"
                   className={styles.modalCloseBtn}
                   onClick={() => setSelectedSnippet(null)}
                 >
