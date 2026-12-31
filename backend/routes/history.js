@@ -7,6 +7,10 @@ const router  = express.Router();
 const supabase = require('../lib/supabase');
 
 /* ── Guard helper ───────────────────────────────────────────────────────────── */
+function hasText(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function requireUser(req, res) {
   if (!req.user) {
     res.status(401).json({ error: 'Not authenticated' });
@@ -37,14 +41,14 @@ router.get('/', async (req, res) => {
 router.post('/save', async (req, res) => {
   if (!requireUser(req, res)) return;
 
-  const { name, language, code } = req.body;
-  if (!name || !language || !code) {
+  const { name, language, code } = req.body ?? {};
+  if (![name, language, code].every(hasText)) {
     return res.status(400).json({ error: 'name, language, and code are required' });
   }
 
   const { data, error } = await supabase
     .from('snippets')
-    .insert({ user_id: req.user.id, name, language, code })
+    .insert({ user_id: req.user.id, name: name.trim(), language: language.trim(), code })
     .select('id, name, language, code, created_at')
     .single();
 
@@ -78,14 +82,17 @@ router.delete('/:id', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   if (!requireUser(req, res)) return;
 
-  const { name, code } = req.body;
-  if (!name && !code) {
+  const { name, code } = req.body ?? {};
+  if (name === undefined && code === undefined) {
     return res.status(400).json({ error: 'Provide name or code to update' });
+  }
+  if ((name !== undefined && !hasText(name)) || (code !== undefined && !hasText(code))) {
+    return res.status(400).json({ error: 'Name and code must be non-empty strings' });
   }
 
   const updates = {};
-  if (name) updates.name = name;
-  if (code) updates.code = code;
+  if (name !== undefined) updates.name = name.trim();
+  if (code !== undefined) updates.code = code;
 
   const { data, error } = await supabase
     .from('snippets')
