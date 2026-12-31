@@ -146,30 +146,21 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
     });
   }, [history, searchTerm, langFilter]);
 
-  // Stats calculation
-  const totalExecutions = history.length;
-  const pythonCount = history.filter(
-    (h) => h.language.toLowerCase() === "python"
-  ).length;
-  const jsCount = history.filter(
-    (h) => h.language.toLowerCase() === "javascript"
-  ).length;
-  const javaCount = history.filter((h) => h.language.toLowerCase() === "java").length;
-  const cCount = history.filter((h) => h.language.toLowerCase() === "c").length;
-
-  const topLangName =
-    pythonCount >= Math.max(jsCount, javaCount, cCount)
-      ? "Python"
-      : jsCount >= Math.max(javaCount, cCount)
-      ? "JavaScript"
-      : javaCount >= cCount
-      ? "Java"
-      : "C";
-  const topLangCount = Math.max(pythonCount, jsCount, javaCount, cCount);
-
-  const languagesUsed = new Set(
-    history.map((h) => h.language.toLowerCase())
-  ).size;
+  const counts = new Map<string, number>();
+  for (const { language } of history) {
+    const key = language.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // On a tie, keep the most recently saved language (history is newest first).
+  let topLangName = "No language yet";
+  let topLangCount = 0;
+  for (const [id, count] of counts) {
+    if (count > topLangCount) {
+      topLangName = LANGUAGES.find(lang => lang.id === id)?.label ?? id;
+      topLangCount = count;
+    }
+  }
+  const languagesUsed = counts.size;
 
   const now = new Date();
   const thisMonthCount = history.filter((h) => {
@@ -237,7 +228,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
               <h1 className={styles.title}>Code History</h1>
             </div>
             <p className={styles.subtitle}>
-              View and manage your previously executed code.
+              View and manage your saved code snippets.
             </p>
           </div>
 
@@ -302,7 +293,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
 
         {/* ── 4 Summary Stat Cards ────────────────────────────────────── */}
         <div className={styles.statsGrid}>
-          {/* Card 1: Total Executions */}
+          {/* Card 1: Saved Snippets */}
           <div className={styles.statCard}>
             <div className={`${styles.statIconBox} ${styles.iconBoxPurple}`}>
               <svg
@@ -320,12 +311,12 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
               </svg>
             </div>
             <div className={styles.statDetails}>
-              <span className={styles.statValue}>{totalExecutions}</span>
+              <span className={styles.statValue}>{history.length}</span>
               <span className={styles.statLabel}>Saved Snippets</span>
             </div>
           </div>
 
-          {/* Card 2: Python / Top Lang */}
+          {/* Card 2: Most saved language */}
           <div className={styles.statCard}>
             <div className={`${styles.statIconBox} ${styles.iconBoxBlue}`}>
               <svg
