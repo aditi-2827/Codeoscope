@@ -83,7 +83,6 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
 
   // View Modal state
   const [selectedSnippet, setSelectedSnippet] = useState<HistoryEntry | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,13 +131,6 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
       sessionStorage.setItem("codeoscope_load_snippet", JSON.stringify(entry));
     }
     router.push("/editor");
-  };
-
-  // Copy code to clipboard
-  const handleCopyCode = (codeText: string) => {
-    navigator.clipboard.writeText(codeText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   // Filtered entries
@@ -758,12 +750,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
               </div>
 
               <div className={styles.modalFooter}>
-                <button
-                  className={styles.secondaryModalBtn}
-                  onClick={() => handleCopyCode(selectedSnippet.code)}
-                >
-                  {copied ? "Copied!" : "Copy Code"}
-                </button>
+                <CopyCode key={selectedSnippet.id} code={selectedSnippet.code} />
                 <button
                   className={styles.primaryModalBtn}
                   onClick={() => handleOpenInEditor(selectedSnippet)}
@@ -776,5 +763,33 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+function CopyCode({ code }: { code: string }) {
+  const [state, setState] = useState<"idle" | "pending" | "copied" | "failed">("idle");
+
+  useEffect(() => {
+    if (state !== "copied") return;
+    const timer = setTimeout(() => setState("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  async function copy() {
+    setState("pending");
+    try {
+      await navigator.clipboard.writeText(code);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <button className={styles.secondaryModalBtn} onClick={copy}
+      aria-live="polite" disabled={state === "pending"}>
+      {state === "failed" ? "Copy failed. Retry" :
+        state === "copied" ? "Copied!" : state === "pending" ? "Copying…" : "Copy Code"}
+    </button>
   );
 }
