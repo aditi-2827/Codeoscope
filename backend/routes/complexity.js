@@ -5,20 +5,11 @@ const express = require('express');
 const router = express.Router();
 const { analyzeComplexity } = require('../engines/complexityEngine');
 
-router.post('/', async (req, res) => {
+const sourceRequest = require('../lib/sourceRequest');
+
+router.post('/', sourceRequest, async (req, res) => {
   try {
     const { code, language } = req.body;
-
-    if (!code || !language) {
-      return res.status(400).json({ error: 'Both "code" and "language" fields are required.' });
-    }
-
-    const supported = ['python', 'javascript', 'java', 'c'];
-    if (!supported.includes(language.toLowerCase())) {
-      return res.status(400).json({
-        error: `Unsupported language: ${language}. Supported: ${supported.join(', ')}`,
-      });
-    }
 
     console.log(`[complexity] Analysing ${language} code (${code.length} chars) — local engine`);
 

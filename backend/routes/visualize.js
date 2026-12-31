@@ -10,23 +10,11 @@ const express = require('express');
 const router = express.Router();
 const { traceCode } = require('../engines/traceEngine');
 
-router.post('/', async (req, res) => {
+const sourceRequest = require('../lib/sourceRequest');
+
+router.post('/', sourceRequest, async (req, res) => {
   try {
     const { code, language } = req.body;
-
-    if (!code || !language) {
-      return res.status(400).json({ error: 'Both "code" and "language" fields are required.' });
-    }
-
-    const supportedLangs = ['python', 'javascript', 'java', 'c'];
-    if (!supportedLangs.includes(language)) {
-      return res.status(400).json({ error: `Unsupported language: ${language}. Supported: ${supportedLangs.join(', ')}` });
-    }
-
-    // ── Code size guard ──────────────────────────────────────────────────────────────────────
-    if (code.length > 10000) {
-      return res.status(413).json({ error: 'Code too large. Maximum 10,000 characters allowed.' });
-    }
 
     console.log(`[visualize] Tracing ${language} code (${code.length} chars) via custom engine`);
 
