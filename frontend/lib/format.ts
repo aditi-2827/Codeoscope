@@ -71,20 +71,20 @@ function braceIndent(lines: string[]): string[] {
   return out;
 }
 
-function cleanLines(lines: string[]): string[] {
-  let l = lines.map(line => line.replace(/^\t+/, m => " ".repeat(m.length * 4)));
-  l = stripTrailingWhitespace(l);
-  l = normalizeBlankLines(l);
-  return l;
-}
-
 export function formatCode(code: string, language: string): string {
-  const text = code.replace(/\r\n/g, "\n");
-  let lines = text.split("\n");
-
-  lines = cleanLines(lines);
-
   const lang = SUPPORTED[language];
+  // Line-based indentation can change the value of multiline literals.
+  // Leave ambiguous inputs alone until the formatter has a real parser.
+  if (!Object.hasOwn(SUPPORTED, language) ||
+      (lang === "python" && (code.includes("'''") || code.includes('\"\"\"'))) ||
+      (lang === "java" && code.includes('\"\"\"')) ||
+      (lang === "javascript" && code.includes("`")) ||
+      /\\[ \t]*\r?\n/.test(code)) {
+    return code;
+  }
+
+  const linesIn = code.replace(/\r\n/g, "\n").split("\n");
+  let lines = normalizeBlankLines(stripTrailingWhitespace(linesIn));
   if (lang === "javascript" || lang === "java" || lang === "c") {
     lines = braceIndent(lines);
   }
