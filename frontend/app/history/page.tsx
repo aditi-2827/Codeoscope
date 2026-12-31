@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import styles from "./history.module.css";
@@ -47,6 +47,28 @@ export default function HistoryPage() {
   const router = useRouter();
   const { user, session, loading: authLoading } = useAuth();
 
+  useEffect(() => {
+    if (!authLoading && !user) router.replace("/login");
+  }, [authLoading, user, router]);
+
+  if (authLoading) {
+    return (
+      <div className={styles.pageWrapper}>
+        <div className={styles.loadingBox}>
+          <div className={styles.spinner} />
+          <span>Loading...</span>
+        </div>
+      </div>
+    );
+  }
+  if (!user || !session?.access_token) return null;
+  return <SavedHistory key={user.id} accessToken={session.access_token} />;
+}
+
+function SavedHistory({ accessToken }: { accessToken: string }) {
+  const router = useRouter();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -60,37 +82,30 @@ export default function HistoryPage() {
   const [selectedSnippet, setSelectedSnippet] = useState<HistoryEntry | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Fetch history from API
-  const fetchHistory = useCallback(async () => {
-    if (!session?.access_token) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/history`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setHistory(data);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const res = await fetch(`${API_BASE}/api/history`, {
+          signal, headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!res.ok) throw new Error("History request failed");
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("Invalid history response");
+        if (!signal.aborted) {
+          setHistory(data);
+          setLoadFailed(false);
+        }
+      } catch {
+        if (!signal.aborted) setLoadFailed(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } catch {
-      /* fallback */
-    } finally {
-      setLoading(false);
     }
-  }, [session]);
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace("/login");
-    }
-  }, [authLoading, user, router]);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
+    void load();
+    return () => controller.abort();
+  }, [accessToken, attempt]);
 
   // Delete snippet handler
   const handleDelete = async (id: string) => {
@@ -98,11 +113,11 @@ export default function HistoryPage() {
     setHistory((prev) => prev.filter((item) => item.id !== id));
     if (selectedSnippet?.id === id) setSelectedSnippet(null);
 
-    if (session?.access_token) {
+    if (accessToken) {
       try {
         await fetch(`${API_BASE}/api/history/${id}`, {
           method: "DELETE",
-          headers: { Authorization: `Bearer ${session.access_token}` },
+          headers: { Authorization: `Bearer ${accessToken}` },
         });
       } catch {
         /* ignore */
@@ -182,18 +197,6 @@ export default function HistoryPage() {
     if (l === "java") return styles.langBadgeJava;
     return styles.langBadgeC;
   };
-
-  if (authLoading) {
-    return (
-      <div className={styles.pageWrapper}>
-        <div className={styles.loadingBox}>
-          <div className={styles.spinner} />
-          <span>Loading...</span>
-        </div>
-      </div>
-    );
-  }
-  if (!user) return null;
 
   return (
     <div className={styles.pageWrapper}>
@@ -399,6 +402,14 @@ export default function HistoryPage() {
               <div className={styles.spinner} />
               <span>Loading code history...</span>
             </div>
+          ) : loadFailed ? (
+            <div className={styles.emptyBox} role="alert">
+              <p className={styles.emptyTitle}>Could not load saved snippets.</p>
+              <button className={styles.secondaryModalBtn} onClick={() => {
+                setLoading(true);
+                setAttempt(value => value + 1);
+              }}>Try again</button>
+            </div>
           ) : filteredHistory.length === 0 ? (
             <div className={styles.emptyBox}>
               <svg
@@ -555,7 +566,7 @@ export default function HistoryPage() {
           )}
 
           {/* ── Table Footer & Pagination Controls ────────────────────────── */}
-          {!loading && filteredHistory.length > 0 && (
+          {!loading && !loadFailed && filteredHistory.length > 0 && (
             <div className={styles.paginationFooter}>
               <div className={styles.paginationInfo}>
                 Showing {startIndex + 1} to{" "}
