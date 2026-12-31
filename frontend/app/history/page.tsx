@@ -1,4 +1,5 @@
 "use client";
+import { deleteSnippet } from "@/lib/deleteSnippet";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
@@ -69,6 +70,8 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
   const router = useRouter();
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -110,18 +113,16 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
   // Delete snippet handler
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this code snippet?")) return;
-    setHistory((prev) => prev.filter((item) => item.id !== id));
-    if (selectedSnippet?.id === id) setSelectedSnippet(null);
-
-    if (accessToken) {
-      try {
-        await fetch(`${API_BASE}/api/history/${id}`, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-      } catch {
-        /* ignore */
-      }
+    setDeleting(id);
+    setDeleteFailed(false);
+    try {
+      await deleteSnippet(API_BASE, id, accessToken);
+      setHistory(prev => prev.filter(item => item.id !== id));
+      setSelectedSnippet(prev => prev?.id === id ? null : prev);
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -396,6 +397,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
         </div>
 
         {/* ── Main Code History Table Card ─────────────────────────────────── */}
+        {deleteFailed && <p role="alert">Could not delete the snippet. Please try again.</p>}
         <div className={styles.tableCard}>
           {loading ? (
             <div className={styles.loadingBox}>
@@ -539,6 +541,7 @@ function SavedHistory({ accessToken }: { accessToken: string }) {
                             <button
                               className={`${styles.actionBtn} ${styles.actionBtnRed}`}
                               title="Delete snippet"
+                              disabled={deleting !== null} aria-busy={deleting === entry.id}
                               onClick={() => handleDelete(entry.id)}
                             >
                               <svg
