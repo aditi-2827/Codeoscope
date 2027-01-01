@@ -319,7 +319,7 @@ export default function VisualizerOverlay({ code, language, languageId, onClose 
             <div className={styles.loadingContent}>
               <span className={styles.loadingSpinner} />
               <p className={styles.loadingText}>Tracing your code step by step…</p>
-              <p className={styles.loadingHint}>Executing instrumented code via JDoodle</p>
+              <p className={styles.loadingHint}>Executing instrumented code via Judge0</p>
             </div>
           </div>
         )}

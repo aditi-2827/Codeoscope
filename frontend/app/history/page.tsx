@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { deleteSnippet } from "@/lib/deleteSnippet";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import styles from "./history.module.css";
@@ -47,6 +48,30 @@ export default function HistoryPage() {
   const router = useRouter();
   const { user, session, loading: authLoading } = useAuth();
 
+  useEffect(() => {
+    if (!authLoading && !user) router.replace("/login");
+  }, [authLoading, user, router]);
+
+  if (authLoading) {
+    return (
+      <div className={styles.pageWrapper}>
+        <div className={styles.loadingBox}>
+          <div className={styles.spinner} />
+          <span>Loading...</span>
+        </div>
+      </div>
+    );
+  }
+  if (!user || !session?.access_token) return null;
+  return <SavedHistory key={user.id} accessToken={session.access_token} />;
+}
+
+function SavedHistory({ accessToken }: { accessToken: string }) {
+  const router = useRouter();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -58,55 +83,45 @@ export default function HistoryPage() {
 
   // View Modal state
   const [selectedSnippet, setSelectedSnippet] = useState<HistoryEntry | null>(null);
-  const [copied, setCopied] = useState(false);
 
-  // Fetch history from API
-  const fetchHistory = useCallback(async () => {
-    if (!session?.access_token) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/history`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setHistory(data);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const res = await fetch(`${API_BASE}/api/history`, {
+          signal, headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!res.ok) throw new Error("History request failed");
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("Invalid history response");
+        if (!signal.aborted) {
+          setHistory(data);
+          setLoadFailed(false);
+        }
+      } catch {
+        if (!signal.aborted) setLoadFailed(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } catch {
-      /* fallback */
-    } finally {
-      setLoading(false);
     }
-  }, [session]);
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace("/login");
-    }
-  }, [authLoading, user, router]);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
+    void load();
+    return () => controller.abort();
+  }, [accessToken, attempt]);
 
   // Delete snippet handler
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this code snippet?")) return;
-    setHistory((prev) => prev.filter((item) => item.id !== id));
-    if (selectedSnippet?.id === id) setSelectedSnippet(null);
-
-    if (session?.access_token) {
-      try {
-        await fetch(`${API_BASE}/api/history/${id}`, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-      } catch {
-        /* ignore */
-      }
+    setDeleting(id);
+    setDeleteFailed(false);
+    try {
+      await deleteSnippet(API_BASE, id, accessToken);
+      setHistory(prev => prev.filter(item => item.id !== id));
+      setSelectedSnippet(prev => prev?.id === id ? null : prev);
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -116,13 +131,6 @@ export default function HistoryPage() {
       sessionStorage.setItem("codeoscope_load_snippet", JSON.stringify(entry));
     }
     router.push("/editor");
-  };
-
-  // Copy code to clipboard
-  const handleCopyCode = (codeText: string) => {
-    navigator.clipboard.writeText(codeText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   // Filtered entries
@@ -138,30 +146,21 @@ export default function HistoryPage() {
     });
   }, [history, searchTerm, langFilter]);
 
-  // Stats calculation
-  const totalExecutions = history.length;
-  const pythonCount = history.filter(
-    (h) => h.language.toLowerCase() === "python"
-  ).length;
-  const jsCount = history.filter(
-    (h) => h.language.toLowerCase() === "javascript"
-  ).length;
-  const javaCount = history.filter((h) => h.language.toLowerCase() === "java").length;
-  const cCount = history.filter((h) => h.language.toLowerCase() === "c").length;
-
-  const topLangName =
-    pythonCount >= Math.max(jsCount, javaCount, cCount)
-      ? "Python"
-      : jsCount >= Math.max(javaCount, cCount)
-      ? "JavaScript"
-      : javaCount >= cCount
-      ? "Java"
-      : "C";
-  const topLangCount = Math.max(pythonCount, jsCount, javaCount, cCount);
-
-  const languagesUsed = new Set(
-    history.map((h) => h.language.toLowerCase())
-  ).size;
+  const counts = new Map<string, number>();
+  for (const { language } of history) {
+    const key = language.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // On a tie, keep the most recently saved language (history is newest first).
+  let topLangName = "No language yet";
+  let topLangCount = 0;
+  for (const [id, count] of counts) {
+    if (count > topLangCount) {
+      topLangName = LANGUAGES.find(lang => lang.id === id)?.label ?? id;
+      topLangCount = count;
+    }
+  }
+  const languagesUsed = counts.size;
 
   const now = new Date();
   const thisMonthCount = history.filter((h) => {
@@ -182,18 +181,6 @@ export default function HistoryPage() {
     if (l === "java") return styles.langBadgeJava;
     return styles.langBadgeC;
   };
-
-  if (authLoading) {
-    return (
-      <div className={styles.pageWrapper}>
-        <div className={styles.loadingBox}>
-          <div className={styles.spinner} />
-          <span>Loading...</span>
-        </div>
-      </div>
-    );
-  }
-  if (!user) return null;
 
   return (
     <div className={styles.pageWrapper}>
@@ -241,7 +228,7 @@ export default function HistoryPage() {
               <h1 className={styles.title}>Code History</h1>
             </div>
             <p className={styles.subtitle}>
-              View and manage your previously executed code.
+              View and manage your saved code snippets.
             </p>
           </div>
 
@@ -263,7 +250,8 @@ export default function HistoryPage() {
               <input
                 type="text"
                 className={styles.searchInput}
-                placeholder="Search by title or language..."
+                aria-label="Search saved snippets"
+                placeholder="Search title, language or code"
                 value={searchTerm}
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
@@ -285,6 +273,7 @@ export default function HistoryPage() {
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
               </svg>
               <select
+                aria-label="Filter by language"
                 className={styles.filterSelect}
                 value={langFilter}
                 onChange={(e) => {
@@ -304,7 +293,7 @@ export default function HistoryPage() {
 
         {/* ── 4 Summary Stat Cards ────────────────────────────────────── */}
         <div className={styles.statsGrid}>
-          {/* Card 1: Total Executions */}
+          {/* Card 1: Saved Snippets */}
           <div className={styles.statCard}>
             <div className={`${styles.statIconBox} ${styles.iconBoxPurple}`}>
               <svg
@@ -322,12 +311,12 @@ export default function HistoryPage() {
               </svg>
             </div>
             <div className={styles.statDetails}>
-              <span className={styles.statValue}>{totalExecutions}</span>
+              <span className={styles.statValue}>{history.length}</span>
               <span className={styles.statLabel}>Saved Snippets</span>
             </div>
           </div>
 
-          {/* Card 2: Python / Top Lang */}
+          {/* Card 2: Most saved language */}
           <div className={styles.statCard}>
             <div className={`${styles.statIconBox} ${styles.iconBoxBlue}`}>
               <svg
@@ -393,11 +382,20 @@ export default function HistoryPage() {
         </div>
 
         {/* ── Main Code History Table Card ─────────────────────────────────── */}
+        {deleteFailed && <p role="alert">Could not delete the snippet. Please try again.</p>}
         <div className={styles.tableCard}>
           {loading ? (
             <div className={styles.loadingBox}>
               <div className={styles.spinner} />
               <span>Loading code history...</span>
+            </div>
+          ) : loadFailed ? (
+            <div className={styles.emptyBox} role="alert">
+              <p className={styles.emptyTitle}>Could not load saved snippets.</p>
+              <button className={styles.secondaryModalBtn} onClick={() => {
+                setLoading(true);
+                setAttempt(value => value + 1);
+              }}>Try again</button>
             </div>
           ) : filteredHistory.length === 0 ? (
             <div className={styles.emptyBox}>
@@ -528,6 +526,7 @@ export default function HistoryPage() {
                             <button
                               className={`${styles.actionBtn} ${styles.actionBtnRed}`}
                               title="Delete snippet"
+                              disabled={deleting !== null} aria-busy={deleting === entry.id}
                               onClick={() => handleDelete(entry.id)}
                             >
                               <svg
@@ -555,7 +554,7 @@ export default function HistoryPage() {
           )}
 
           {/* ── Table Footer & Pagination Controls ────────────────────────── */}
-          {!loading && filteredHistory.length > 0 && (
+          {!loading && !loadFailed && filteredHistory.length > 0 && (
             <div className={styles.paginationFooter}>
               <div className={styles.paginationInfo}>
                 Showing {startIndex + 1} to{" "}
@@ -566,8 +565,9 @@ export default function HistoryPage() {
               <div className={styles.paginationButtons}>
                 <button
                   className={styles.pageArrow}
+                  aria-label="Previous page"
                   disabled={validPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setCurrentPage(validPage - 1)}
                 >
                   <svg
                     width="12"
@@ -584,6 +584,7 @@ export default function HistoryPage() {
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
                   <button
                     key={pageNum}
+                    aria-current={pageNum === validPage ? "page" : undefined}
                     className={`${styles.pageNumber} ${
                       pageNum === validPage ? styles.pageActive : ""
                     }`}
@@ -595,8 +596,9 @@ export default function HistoryPage() {
 
                 <button
                   className={styles.pageArrow}
+                  aria-label="Next page"
                   disabled={validPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => setCurrentPage(validPage + 1)}
                 >
                   <svg
                     width="12"
@@ -614,6 +616,7 @@ export default function HistoryPage() {
               <div className={styles.pageSizeSelectGroup}>
                 <span>Show</span>
                 <select
+                  aria-label="Snippets per page"
                   className={styles.pageSizeSelect}
                   value={pageSize}
                   onChange={(e) => {
@@ -716,6 +719,7 @@ export default function HistoryPage() {
                   </span>
                 </div>
                 <button
+                  aria-label="Close snippet"
                   className={styles.modalCloseBtn}
                   onClick={() => setSelectedSnippet(null)}
                 >
@@ -744,12 +748,7 @@ export default function HistoryPage() {
               </div>
 
               <div className={styles.modalFooter}>
-                <button
-                  className={styles.secondaryModalBtn}
-                  onClick={() => handleCopyCode(selectedSnippet.code)}
-                >
-                  {copied ? "Copied!" : "Copy Code"}
-                </button>
+                <CopyCode key={selectedSnippet.id} code={selectedSnippet.code} />
                 <button
                   className={styles.primaryModalBtn}
                   onClick={() => handleOpenInEditor(selectedSnippet)}
@@ -762,5 +761,33 @@ export default function HistoryPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function CopyCode({ code }: { code: string }) {
+  const [state, setState] = useState<"idle" | "pending" | "copied" | "failed">("idle");
+
+  useEffect(() => {
+    if (state !== "copied") return;
+    const timer = setTimeout(() => setState("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  async function copy() {
+    setState("pending");
+    try {
+      await navigator.clipboard.writeText(code);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <button className={styles.secondaryModalBtn} onClick={copy}
+      aria-live="polite" disabled={state === "pending"}>
+      {state === "failed" ? "Copy failed. Retry" :
+        state === "copied" ? "Copied!" : state === "pending" ? "Copying…" : "Copy Code"}
+    </button>
   );
 }

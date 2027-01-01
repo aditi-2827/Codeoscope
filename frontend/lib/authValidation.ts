@@ -76,6 +76,7 @@ export function isValidEmailFormat(email: string): boolean {
   const local = email.slice(0, at);
   const domain = email.slice(at + 1);
   if (!LOCAL_REGEX.test(local)) return false;
+  if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) return false;
   if (domain.length > 253) return false;
   const labels = domain.split(".");
   if (labels.length < 2) return false;

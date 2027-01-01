@@ -1,4 +1,5 @@
 "use client";
+import { deleteSnippet } from "@/lib/deleteSnippet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -211,6 +212,8 @@ export default function EditorPage() {
   const saveInputRef = useRef<HTMLInputElement>(null);
 
   // History
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
@@ -375,13 +378,17 @@ export default function EditorPage() {
   /* ── Delete history entry ──────────────────────────────────────────────── */
   const handleDeleteEntry = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setHistory(prev => prev.filter(h => h.id !== id));
+    if (!session?.access_token || !confirm("Delete this saved snippet?")) return;
+    setDeleting(id);
+    setDeleteFailed(false);
     try {
-      await fetch(`${API_BASE}/api/history/${id}`, {
-        method: "DELETE",
-        headers: authHeaders(),
-      });
-    } catch { /* silently fail, already removed from UI */ }
+      await deleteSnippet(API_BASE, id, session.access_token);
+      setHistory(prev => prev.filter(item => item.id !== id));
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(null);
+    }
   };
 
   /* ── Analyse complexity ────────────────────────────────────────────────── */
@@ -932,6 +939,7 @@ export default function EditorPage() {
                 title="Save current snippet"
               >+ Save</button>
             </div>
+            {deleteFailed && <p role="alert">Could not delete the snippet. Please try again.</p>}
             <div className={styles.recentRunsList}>
               {history.length === 0 ? (
                 <p className={styles.recentRunsEmpty}>
@@ -961,6 +969,7 @@ export default function EditorPage() {
                     <span className={styles.recentRunTime}>{timeAgo(entry.created_at)}</span>
                     <button
                       className={styles.recentRunDelete}
+                      disabled={deleting !== null} aria-busy={deleting === entry.id}
                       onClick={(e) => handleDeleteEntry(entry.id, e)}
                       title="Delete this save"
                     >

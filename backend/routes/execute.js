@@ -52,8 +52,6 @@ router.post('/', async (req, res) => {
     }
 
     // ── Call Judge0 API ─────────────────────────────────────────────────────
-    const startTime = Date.now();
-
     const response = await axios.post(JUDGE0_URL, {
       source_code: code,
       language_id: languageId,
@@ -63,7 +61,6 @@ router.post('/', async (req, res) => {
       timeout: 30000,
     });
 
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(4);
     const data = response.data;
 
     // Judge0 returns: { stdout, stderr, compile_output, status, time, memory  }
@@ -89,8 +86,9 @@ router.post('/', async (req, res) => {
       ? (rawError || `Execution failed (status ${statusId}: ${data.status?.description || 'Unknown'})`)
       : '';
 
-    const cpuTime = data.time ? `${data.time} secs` : `${elapsed} secs`;
-    const memory = data.memory ? `${(data.memory / 1024).toFixed(2)} Mb` : '—';
+    // Wall time includes network and queue delays. Show only measured CPU time.
+    const cpuTime = data.time == null ? '—' : `${data.time} secs`;
+    const memory = data.memory == null ? '—' : `${(data.memory / 1024).toFixed(2)} MiB`;
 
     res.json({
       status: isError ? 'Error' : 'Success',

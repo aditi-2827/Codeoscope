@@ -194,7 +194,7 @@ export default function DryRunOverlay({ code, language, languageId, onClose }: P
             <div className={styles.loadingContent}>
               <span className={styles.loadingSpinner} />
               <p className={styles.loadingText}>Tracing code execution step by step…</p>
-              <p className={styles.loadingHint}>Running instrumented code via JDoodle</p>
+              <p className={styles.loadingHint}>Running instrumented code via Judge0</p>
             </div>
           </div>
         )}
